@@ -11,8 +11,20 @@ namespace Taxidermy;
 /// left of a skinned head: vanilla's generic container, take-only through its <c>retrieveOnly</c> attribute, drawn as
 /// the head it was. It goes once it is empty and its window is closed.
 /// </summary>
-public sealed class BESkinnedHead : BlockEntityGenericContainer
+public sealed class BESkinnedHead : BlockEntityGenericContainer, IRotatable
 {
+    /// <summary>
+    /// A turned WorldEdit / schematic paste: the game turns a block entity's saved tree only through IRotatable (vsapi
+    /// BlockSchematic). The head faces by its angle alone. Turned the way vanilla turns its own (angle -= degrees).
+    /// </summary>
+    public void OnTransformed(IWorldAccessor worldAccessor, ITreeAttribute tree, int degreeRotation,
+        System.Collections.Generic.Dictionary<int, AssetLocation> oldBlockIdMapping,
+        System.Collections.Generic.Dictionary<int, AssetLocation> oldItemIdMapping, EnumAxis? flipAxis)
+    {
+        float angle = tree.GetFloat("taxidermyHeadAngle") - degreeRotation * GameMath.DEG2RAD;
+        tree.SetFloat("taxidermyHeadAngle", GameMath.Mod(angle, GameMath.TWOPI));
+    }
+
     private const string HeadKey = "taxidermyHead", AngleKey = "taxidermyHeadAngle";
 
     /// <summary>The skinned head's specimen tree, and ground storage's turn it lay at.</summary>

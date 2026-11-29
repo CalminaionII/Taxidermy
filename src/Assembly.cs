@@ -399,8 +399,20 @@ public sealed class BlockAssembly : Block
 /// crafting pile. Sewing it turns the block into an ordinary mount (BlockMount / BEMount) carrying the head's data -
 /// from there it is exactly a grid-crafted mount.
 /// </summary>
-public sealed class BEAssembly : BlockEntity
+public sealed class BEAssembly : BlockEntity, IRotatable
 {
+    /// <summary>
+    /// A turned WorldEdit / schematic paste: the game turns a block entity's saved tree only through IRotatable (vsapi
+    /// BlockSchematic). The part-built mount faces by its turn alone. Turned the way vanilla turns its own (angle -= degrees).
+    /// </summary>
+    public void OnTransformed(IWorldAccessor worldAccessor, ITreeAttribute tree, int degreeRotation,
+        System.Collections.Generic.Dictionary<int, AssetLocation> oldBlockIdMapping,
+        System.Collections.Generic.Dictionary<int, AssetLocation> oldItemIdMapping, EnumAxis? flipAxis)
+    {
+        float angle = tree.GetFloat("rotation") - degreeRotation * GameMath.DEG2RAD;
+        tree.SetFloat("rotation", GameMath.Mod(angle, GameMath.TWOPI));
+    }
+
     public const string BlockCode = "taxidermy:assembly";
 
     public ItemStack HeadStack { get; private set; }

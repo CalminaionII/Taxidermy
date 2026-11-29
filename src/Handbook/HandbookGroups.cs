@@ -274,8 +274,8 @@ namespace Taxidermy.Handbook
         {
             Variants = variants;
             groupCode = "handbookgroup-" + variants[0].Class + "-" + variants[0].Collectible.Code + (key.Length > 0 ? "-" + key : "");
-            this.title = title;
-            TextCacheTitle = title.ToSearchFriendly();
+            this.title = title ?? "";
+            TextCacheTitle = this.title.ToSearchFriendly();
             TextCacheAll = TextCacheTitle;
         }
 
@@ -315,6 +315,14 @@ namespace Taxidermy.Handbook
 
         public static void Postfix(ICoreClientAPI ___capi, ref List<GuiHandbookPage> __result)
         {
+            // THE HANDBOOK'S BACKGROUND PAGE LOADING: an exception here takes the whole handbook down (it did - an item's
+            // info text threw inside a group page). Anything that fails leaves the pages as they were.
+            try { Group(___capi, ref __result); }
+            catch (Exception e) { ___capi?.Logger?.Warning("[HandbookGroups] Handbook pages not grouped: {0}", e.Message); }
+        }
+
+        private static void Group(ICoreClientAPI ___capi, ref List<GuiHandbookPage> __result)
+        {
             if (__result == null) return;
             // Register's extraStacks: a page each (then grouped like the rest, so their codes become aliases too), once per
             // collectible, skipping any the creative tab already gave a page
@@ -329,7 +337,9 @@ namespace Taxidermy.Handbook
                 foreach (var stack in extraStacks)
                 {
                     if (stack?.Collectible == null) continue;
-                    var extra = new GuiHandbookItemStackPage(___capi, stack);
+                    GuiHandbookItemStackPage extra;
+                    try { extra = new GuiHandbookItemStackPage(___capi, stack); }
+                    catch { continue; }   // a stack whose page cannot be built gets none
                     if (existingCodes.Add(extra.PageCode)) extras.Add(extra);
                     else extra.Dispose();
                 }
@@ -338,7 +348,9 @@ namespace Taxidermy.Handbook
             var buckets = new Dictionary<(object, string), (HandbookGroups.Rule rule, List<GuiHandbookItemStackPage> pages)>();
             foreach (var page in __result.OfType<GuiHandbookItemStackPage>())
             {
-                var rule = HandbookGroups.RuleFor(page.Stack);
+                HandbookGroups.Rule rule;
+                try { rule = HandbookGroups.RuleFor(page.Stack); }
+                catch { continue; }
                 if (rule == null) continue;
                 var key = (rule.Shared ?? (object)page.Stack.Collectible, HandbookGroups.KeyOf(page.Stack, rule));
                 if (!buckets.TryGetValue(key, out var bucket)) buckets[key] = bucket = (rule, new List<GuiHandbookItemStackPage>());
@@ -351,7 +363,14 @@ namespace Taxidermy.Handbook
             foreach (var ((_, key), (rule, pages)) in buckets)
             {
                 var stacks = pages.Select(p => p.Stack).ToList();
-                var group = new HandbookGroupPage(___capi, stacks, key, HandbookGroups.TitleOf(stacks[0], rule));
+                HandbookGroupPage group;
+                // one group failing (its first stack's page or name throws) leaves just its pages ungrouped
+                try { group = new HandbookGroupPage(___capi, stacks, key, HandbookGroups.TitleOf(stacks[0], rule)); }
+                catch (Exception e)
+                {
+                    ___capi?.Logger?.Warning("[HandbookGroups] {0}: pages left ungrouped: {1}", stacks[0]?.Collectible?.Code, e.Message);
+                    continue;
+                }
                 foreach (var page in pages)
                 {
                     groupOf[page] = group;
@@ -409,9 +428,13 @@ namespace Taxidermy.Handbook
         public static void Prefix(GuiDialogHandbook __instance, ICoreClientAPI ___capi,
             Stack<BrowseHistoryElement> ___browseHistory, ref string pageCode)
         {
-            if (HandbookGroupsCreatePatch.Redirect(___capi, ref pageCode)
-                && ___browseHistory.Count > 0 && ___browseHistory.Peek().Page?.PageCode == pageCode)
-                __instance.ReloadPage();
+            try
+            {
+                if (HandbookGroupsCreatePatch.Redirect(___capi, ref pageCode)
+                    && ___browseHistory != null && ___browseHistory.Count > 0 && ___browseHistory.Peek().Page?.PageCode == pageCode)
+                    __instance.ReloadPage();
+            }
+            catch { /* the handbook must never break over this - the page opens as the game would */ }
         }
     }
 }

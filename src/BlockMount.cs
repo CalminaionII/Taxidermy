@@ -121,8 +121,20 @@ public sealed class BlockMount : Block
     ];
 }
 
-public sealed class BEMount : BlockEntity, IAutoBoxesOwner
+public sealed class BEMount : BlockEntity, IAutoBoxesOwner, IRotatable
 {
+    /// <summary>
+    /// A turned WorldEdit / schematic paste: the game turns a block entity's saved tree only through IRotatable (vsapi
+    /// BlockSchematic). The animal faces by its turn; the Adjust nudge is in the animal's own frame, so it turns with it. Turned the way vanilla turns its own (angle -= degrees).
+    /// </summary>
+    public void OnTransformed(IWorldAccessor worldAccessor, ITreeAttribute tree, int degreeRotation,
+        System.Collections.Generic.Dictionary<int, AssetLocation> oldBlockIdMapping,
+        System.Collections.Generic.Dictionary<int, AssetLocation> oldItemIdMapping, EnumAxis? flipAxis)
+    {
+        float angle = tree.GetFloat("rotation") - degreeRotation * GameMath.DEG2RAD;
+        tree.SetFloat("rotation", GameMath.Mod(angle, GameMath.TWOPI));
+    }
+
     // The whole animal is clickable. The client measures the built model without the one-block cap, up to ReachMax (6)
     // each way, and tells the server; the server checks build permission, keeps it as Reach and puts fillers
     // (src/autoboxes/) in the empty spaces it reaches. Box stays the fallback until a Reach has arrived.
